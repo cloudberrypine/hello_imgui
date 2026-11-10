@@ -1270,6 +1270,10 @@ void AbstractRunner::CreateFramesAndRender(bool insideReentrantCall)
             gStatics.timeLastEvent = Internal::ClockSeconds();
     }
 
+    // The application may skip this frame (nothing changed): the window keeps its last image.
+    if (!insideReentrantCall && mIdxFrame > 3 && params.callbacks.SkipFrame && params.callbacks.SkipFrame())
+        return;
+
     {
         // _UpdateFrameRateStats: not in a SCOPED_RELEASE_GIL_ON_MAIN_THREAD, because it is very fast
         _UpdateFrameRateStats();

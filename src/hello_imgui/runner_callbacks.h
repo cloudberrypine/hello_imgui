@@ -243,6 +243,15 @@ struct RunnerCallbacks
     //  after the Gui was rendered and swapped to the screen.
     VoidFunction AfterSwap = EmptyVoidFunction();
 
+    // `SkipFrame`: You can here add a function that will be called at each frame,
+    //  after the events were polled and before ImGui::NewFrame().
+    //  When it returns true the frame is skipped: no NewFrame, Gui, render or swap,
+    //  and the window keeps showing its last image. The polled events stay in
+    //  ImGui's input queue for the next frame. A function that skips should wait
+    //  (for the next display refresh or an event), or the loop spins.
+    //  Not called during the first frames (window setup) or a reentrant repaint.
+    std::function<bool()> SkipFrame = {};
+
     // `CustomBackground`:
     //  By default, the background is cleared using ImGuiWindowParams.backgroundColor.
     //  If set, this function gives you full control over the background that is drawn
