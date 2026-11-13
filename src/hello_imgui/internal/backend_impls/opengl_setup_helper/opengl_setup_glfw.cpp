@@ -31,7 +31,6 @@ namespace HelloImGui { namespace BackendApi
         glfwMakeContextCurrent(dummyWindow);
 
         // Init OpenGL loader
-        OpenGlSetupGlfw openGlSetupGlfw;
         try {
             InitGlLoaderForWindow(true);
         } catch (...) {
@@ -166,7 +165,7 @@ namespace HelloImGui { namespace BackendApi
             #endif
             if (err || InjectGlfwStartupFailure(temporary ? "dummy-loader" : "loader"))
             {
-                ThrowGlfwStartupError("RunnerGlfwOpenGl3::Impl_InitGlLoader(): Failed to initialize OpenGL loader!");
+                throw GraphicsStartupError("RunnerGlfwOpenGl3::Impl_InitGlLoader(): Failed to initialize OpenGL loader!");
             }
         #endif  // #ifndef __EMSCRIPTEN__
     }
