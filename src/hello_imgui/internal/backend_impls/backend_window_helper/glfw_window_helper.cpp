@@ -1,4 +1,6 @@
 #ifdef HELLOIMGUI_USE_GLFW3
+#include "hello_imgui/internal/backend_impls/glfw_startup_error.h"
+
 #include "glfw_window_helper.h"
 #include "window_geometry_helper.h"
 #include "GLFW/glfw3.h"
@@ -129,14 +131,14 @@ namespace HelloImGui { namespace BackendApi
         emscripten_glfw_set_next_window_canvas_selector("#canvas");
 #endif
 
-        auto window = glfwCreateWindow(
+        auto window = InjectGlfwStartupFailure("window") ? nullptr : glfwCreateWindow(
             windowSize[0], windowSize[1],
             appWindowParams.windowTitle.c_str(),
             monitor,  // monitor
             noWindowSharedResources
         );
         if (window == nullptr)
-            BACKEND_THROW("BackendGlfw::CreateWindow / glfwCreateWindow failed");
+            ThrowGlfwStartupError("BackendGlfw::CreateWindow / glfwCreateWindow failed");
 
 #ifdef __EMSCRIPTEN__
         // makes the canvas resizable and match the full window size

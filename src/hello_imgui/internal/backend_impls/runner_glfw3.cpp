@@ -27,6 +27,7 @@
 
 #include "backend_window_helper/glfw_window_helper.h"
 #include "runner_glfw3.h"
+#include "glfw_startup_error.h"
 #include <GLFW/glfw3.h>
 #include "imgui_impl_glfw.h"
 #include <imgui.h>
@@ -57,9 +58,8 @@ namespace HelloImGui
             // This glfw behaviour is for Mac only, and interferes with our multiplatform assets handling
             glfwInitHint(GLFW_COCOA_CHDIR_RESOURCES, GLFW_FALSE);
         #endif
-        bool glfwInitSuccess = glfwInit();
-        (void) glfwInitSuccess;
-        IM_ASSERT(glfwInitSuccess);
+        if (InjectGlfwStartupFailure("init") || !glfwInit())
+            ThrowGlfwStartupError("glfwInit failed");
     }
 
     void RunnerGlfw3::Impl_CreateWindow(std::function<void()> renderCallbackDuringResize)

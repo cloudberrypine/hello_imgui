@@ -2,6 +2,8 @@
 #include "opengl_setup_glfw.h"
 #include "hello_imgui/hello_imgui.h"
 #include "hello_imgui/hello_imgui_include_opengl.h"
+#include "hello_imgui/internal/backend_impls/glfw_startup_error.h"
+
 #include "hello_imgui/internal/backend_impls/backend_window_helper/backend_window_helper.h"
 
 #include "GLFW/glfw3.h"
@@ -10,6 +12,7 @@
 namespace HelloImGui { namespace BackendApi
 {
 #ifdef HELLOIMGUI_HAS_OPENGL3
+    static void InitGlLoaderForWindow(bool temporary);
     static int QueryMaxAntiAliasingSamples(const OpenGlOptionsFilled_& openGlOptions)
     {
         // First create a dummy window to make OpenGL context current
@@ -20,16 +23,21 @@ namespace HelloImGui { namespace BackendApi
             if (openGlOptions.UseCoreProfile)
                 glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
             glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
-            return glfwCreateWindow(64, 32, "Dummy", nullptr, nullptr);
+            return InjectGlfwStartupFailure("dummy") ? nullptr : glfwCreateWindow(64, 32, "Dummy", nullptr, nullptr);
         }();
 
         if (!dummyWindow)
-            IM_ASSERT(false && "Failed to create temporary window.");
+            ThrowGlfwStartupError("Failed to create temporary OpenGL window.");
         glfwMakeContextCurrent(dummyWindow);
 
         // Init OpenGL loader
         OpenGlSetupGlfw openGlSetupGlfw;
-        openGlSetupGlfw.InitGlLoader();
+        try {
+            InitGlLoaderForWindow(true);
+        } catch (...) {
+            glfwDestroyWindow(dummyWindow);
+            throw;
+        }
 
         GLint maxSamples;
         glGetIntegerv(GL_MAX_SAMPLES, &maxSamples);
@@ -142,7 +150,7 @@ namespace HelloImGui { namespace BackendApi
         ApplyOpenGlOptions(options);
     }
 
-    void OpenGlSetupGlfw::InitGlLoader()
+    static void InitGlLoaderForWindow(bool temporary)
     {
         #ifndef __EMSCRIPTEN__
             // Initialize OpenGL loader
@@ -156,11 +164,15 @@ namespace HelloImGui { namespace BackendApi
                 bool err = false;  // If you use IMGUI_IMPL_OPENGL_LOADER_CUSTOM, your loader is likely to requires
                                    // some form of initialization.
             #endif
-            if (err)
+            if (err || InjectGlfwStartupFailure(temporary ? "dummy-loader" : "loader"))
             {
-                BACKEND_THROW("RunnerGlfwOpenGl3::Impl_InitGlLoader(): Failed to initialize OpenGL loader!");
+                ThrowGlfwStartupError("RunnerGlfwOpenGl3::Impl_InitGlLoader(): Failed to initialize OpenGL loader!");
             }
         #endif  // #ifndef __EMSCRIPTEN__
+    }
+    void OpenGlSetupGlfw::InitGlLoader()
+    {
+        InitGlLoaderForWindow(false);
     }
 }} // namespace HelloImGui { namespace BackendApi
 
