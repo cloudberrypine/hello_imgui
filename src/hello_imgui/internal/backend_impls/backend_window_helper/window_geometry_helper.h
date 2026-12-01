@@ -3,6 +3,7 @@
 #include "hello_imgui/internal/backend_impls/backend_window_helper/backend_window_helper.h"
 
 #include <optional>
+#include <vector>
 
 
 namespace HelloImGui
@@ -30,6 +31,14 @@ namespace HelloImGui
     private:
         int GetMonitorIndexFromWindowPosition(BackendApi::IBackendWindowHelper *backendWindowHelper, const ScreenPosition& windowPosition) const;
     };
+
+    // With no monitor (a locked macOS session, a display that is off), window setup
+    // uses one stand-in work area at (0, 0): the window's own size for a standard window
+    // of a fixed size, else 1280x720.
+    ScreenBounds NoMonitorWorkArea(const WindowGeometry& geometry);
+    // The monitors' work areas, or the single stand-in when there is none
+    std::vector<ScreenBounds> MonitorsWorkAreasOrStandIn(
+        const std::vector<ScreenBounds>& monitorsWorkAreas, const WindowGeometry& geometry);
 
     struct SearchForMonitorResult
     {

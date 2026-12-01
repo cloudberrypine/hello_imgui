@@ -4,6 +4,7 @@
 #include <vector>
 #include <string>
 #include <cassert>
+#include <cstdio>
 
 
 namespace HelloImGui
@@ -28,8 +29,35 @@ namespace HelloImGui
         return false;
     }
 
-    ScreenBounds WindowGeometryHelper::AppWindowBoundsInitial(const std::vector<ScreenBounds>& allMonitorsWorkAreas)
+    ScreenBounds NoMonitorWorkArea(const WindowGeometry& geometry)
     {
+        bool hasOwnSize = (geometry.windowSizeState == WindowSizeState::Standard)
+            && (geometry.fullScreenMode == FullScreenMode::NoFullScreen)
+            && !geometry.sizeAuto
+            && (geometry.size[0] > 0) && (geometry.size[1] > 0);
+        ScreenBounds r;
+        r.position = {0, 0};
+        r.size = hasOwnSize ? geometry.size : ScreenSize{1280, 720};
+        return r;
+    }
+
+    std::vector<ScreenBounds> MonitorsWorkAreasOrStandIn(
+        const std::vector<ScreenBounds>& monitorsWorkAreas, const WindowGeometry& geometry)
+    {
+        if (!monitorsWorkAreas.empty())
+            return monitorsWorkAreas;
+        return { NoMonitorWorkArea(geometry) };
+    }
+
+    ScreenBounds WindowGeometryHelper::AppWindowBoundsInitial(const std::vector<ScreenBounds>& monitorsWorkAreas)
+    {
+        if (monitorsWorkAreas.empty())
+        {
+            auto standIn = NoMonitorWorkArea(mGeometry);
+            fprintf(stderr, "HelloImGui: no monitor found, using a %ix%i work area at (0, 0)\n",
+                    standIn.size[0], standIn.size[1]);
+        }
+        auto allMonitorsWorkAreas = MonitorsWorkAreasOrStandIn(monitorsWorkAreas, mGeometry);
         assert(mGeometry.monitorIdx >= 0);
         if (mGeometry.monitorIdx >= allMonitorsWorkAreas.size())
         {
@@ -98,11 +126,12 @@ namespace HelloImGui
 
 
     SearchForMonitorResult SearchForMonitor(
-        const std::vector<ScreenBounds>& monitorsWorkAreas, const AppWindowParams& appWindowParams)
+        const std::vector<ScreenBounds>& foundMonitorsWorkAreas, const AppWindowParams& appWindowParams)
     {
         SearchForMonitorResult r;
 
         const auto& geometry = appWindowParams.windowGeometry;
+        auto monitorsWorkAreas = MonitorsWorkAreasOrStandIn(foundMonitorsWorkAreas, geometry);
 
         bool isAnyFullScreen = (geometry.fullScreenMode != HelloImGui::FullScreenMode::NoFullScreen);
 
@@ -172,17 +201,20 @@ namespace HelloImGui
     {
         auto windowBounds = backendWindowHelper->GetWindowBounds(window);
         int monitorIdx = GetMonitorIndexFromWindowPosition(backendWindowHelper, windowBounds.position);
-        auto areas = backendWindowHelper->GetMonitorsWorkAreas();
+        auto areas = MonitorsWorkAreasOrStandIn(backendWindowHelper->GetMonitorsWorkAreas(), mGeometry);
         auto r = areas[monitorIdx];
         return r;
     }
 
     int WindowGeometryHelper::GetMonitorIndexFromWindowPosition(BackendApi::IBackendWindowHelper *backendWindowHelper, const ScreenPosition& windowPosition) const
     {
+        auto monitorsWorkAreas = MonitorsWorkAreasOrStandIn(backendWindowHelper->GetMonitorsWorkAreas(), mGeometry);
         if (mGeometry.fullScreenMode != FullScreenMode::NoFullScreen)
-            return mGeometry.monitorIdx;
-
-        auto monitorsWorkAreas = backendWindowHelper->GetMonitorsWorkAreas();
+        {
+            if ((mGeometry.monitorIdx >= 0) && (mGeometry.monitorIdx < (int)monitorsWorkAreas.size()))
+                return mGeometry.monitorIdx;
+            return 0;
+        }
 
         for (int monitorIdx = 0; monitorIdx < monitorsWorkAreas.size(); monitorIdx++)
         {
@@ -194,7 +226,7 @@ namespace HelloImGui
         // Handle failure and lost windows:
         // if we did not find any monitor containing the window position, return the closest monitor
         int minDistance = 1000000;
-        int bestMonitorIdx = -1;
+        int bestMonitorIdx = 0;
         for (int monitorIdx = 0; monitorIdx < monitorsWorkAreas.size(); monitorIdx++)
         {
             auto monitor_work_area = monitorsWorkAreas[monitorIdx];

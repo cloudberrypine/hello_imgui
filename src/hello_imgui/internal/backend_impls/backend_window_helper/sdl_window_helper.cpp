@@ -54,7 +54,7 @@ namespace HelloImGui { namespace BackendApi
 
         int window_flags = 0;
 
-        auto monitorsWorksAreas = GetMonitorsWorkAreas();
+        auto monitorsWorksAreas = MonitorsWorkAreasOrStandIn(GetMonitorsWorkAreas(), appWindowParams.windowGeometry);
         assert((realMonitorIdx >= 0) && (realMonitorIdx < monitorsWorksAreas.size()));
 
         ScreenSize &windowSize = appWindowParams.windowGeometry.size;

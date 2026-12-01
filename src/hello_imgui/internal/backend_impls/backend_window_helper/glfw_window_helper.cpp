@@ -5,6 +5,8 @@
 #include "window_geometry_helper.h"
 #include "GLFW/glfw3.h"
 
+#include <cstdio>
+
 #ifdef __EMSCRIPTEN__
 #include <GLFW/emscripten_glfw3.h>
 #endif
@@ -12,6 +14,20 @@
 namespace HelloImGui { namespace BackendApi
 {
     std::function<void()> gRenderCallbackDuringResize_Glfw;
+
+    // HELLOIMGUI_TEST_GRAPHICS_FAILURE=monitors: no monitor, as on a locked macOS session
+    static GLFWmonitor** GetGlfwMonitors(int* count)
+    {
+        if (InjectGlfwStartupFailure("monitors"))
+        {
+            *count = 0;
+            return nullptr;
+        }
+        GLFWmonitor** monitors = glfwGetMonitors(count);
+        if (monitors == nullptr)
+            *count = 0;
+        return monitors;
+    }
 
     static void FramebufferSizeCallback(GLFWwindow*, int width, int height)
     {
@@ -48,7 +64,7 @@ namespace HelloImGui { namespace BackendApi
         auto &windowSize = appWindowParams.windowGeometry.size;
         ScreenPosition & windowPosition = appWindowParams.windowGeometry.position;
 
-        auto monitorsWorkAreas = GetMonitorsWorkAreas();
+        auto monitorsWorkAreas = MonitorsWorkAreasOrStandIn(GetMonitorsWorkAreas(), appWindowParams.windowGeometry);
 
         // Reduce size if too big compared to the monitor
         if (! appWindowParams.windowGeometry.sizeAuto)
@@ -65,25 +81,30 @@ namespace HelloImGui { namespace BackendApi
             windowSize = monitorBounds.size;
             appWindowParams.windowGeometry.position = monitorBounds.position;
         }
-        else if (fullScreenMode == FullScreenMode::FullScreenDesktopResolution)
+        else if ((fullScreenMode == FullScreenMode::FullScreenDesktopResolution)
+                 || (fullScreenMode == FullScreenMode::FullScreen))
         {
-            int nbMonitors;
-            auto monitors = glfwGetMonitors(&nbMonitors);
-            monitor = monitors[realMonitorIdx];
-
-            const GLFWvidmode *mode = glfwGetVideoMode(monitor);
-            glfwWindowHint(GLFW_RED_BITS, mode->redBits);
-            glfwWindowHint(GLFW_GREEN_BITS, mode->greenBits);
-            glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
-            glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
-            windowSize[0] = mode->width;
-            windowSize[1] = mode->height;
-        }
-        else if (fullScreenMode == FullScreenMode::FullScreen)
-        {
-            int nbMonitors;
-            auto monitors = glfwGetMonitors(&nbMonitors);
-            monitor = monitors[realMonitorIdx];
+            int nbMonitors = 0;
+            auto monitors = GetGlfwMonitors(&nbMonitors);
+            if (realMonitorIdx < nbMonitors)
+                monitor = monitors[realMonitorIdx];
+            const GLFWvidmode *mode = monitor ? glfwGetVideoMode(monitor) : nullptr;
+            if (monitor == nullptr)
+            {
+                // No monitor to go full screen on: a window over the stand-in work area
+                windowSize = monitorsWorkAreas[realMonitorIdx].size;
+                fprintf(stderr, "HelloImGui: no monitor for full screen, opening a %ix%i window\n",
+                        windowSize[0], windowSize[1]);
+            }
+            else if ((fullScreenMode == FullScreenMode::FullScreenDesktopResolution) && (mode != nullptr))
+            {
+                glfwWindowHint(GLFW_RED_BITS, mode->redBits);
+                glfwWindowHint(GLFW_GREEN_BITS, mode->greenBits);
+                glfwWindowHint(GLFW_BLUE_BITS, mode->blueBits);
+                glfwWindowHint(GLFW_REFRESH_RATE, mode->refreshRate);
+                windowSize[0] = mode->width;
+                windowSize[1] = mode->height;
+            }
         } else if (fullScreenMode == FullScreenMode::NoFullScreen)
             {}
         else
@@ -182,8 +203,8 @@ namespace HelloImGui { namespace BackendApi
 
     std::vector<ScreenBounds> GlfwWindowHelper::GetMonitorsWorkAreas()
     {
-        int nbMonitors;
-        auto monitors = glfwGetMonitors(&nbMonitors);
+        int nbMonitors = 0;
+        auto monitors = GetGlfwMonitors(&nbMonitors);
         std::vector<ScreenBounds> r;
         for (int i =0; i < nbMonitors; ++i)
         {
