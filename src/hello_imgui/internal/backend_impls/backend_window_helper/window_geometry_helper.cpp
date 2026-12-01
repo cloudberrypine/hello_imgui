@@ -143,7 +143,9 @@ namespace HelloImGui
         if (isAnyFullScreen || (geometry.positionMode != WindowPositionMode::FromCoords))
         {
             r.monitorIdx = geometry.monitorIdx;
-            assert((r.monitorIdx >= 0) && (r.monitorIdx < monitorsWorkAreas.size()));
+            // The monitor may have gone since the geometry was prepared
+            if ((r.monitorIdx < 0) || (r.monitorIdx >= (int)monitorsWorkAreas.size()))
+                r.monitorIdx = 0;
         }
         else
         {
@@ -200,15 +202,14 @@ namespace HelloImGui
     ScreenBounds WindowGeometryHelper::GetCurrentMonitorWorkArea(BackendApi::IBackendWindowHelper *backendWindowHelper, BackendApi::WindowPointer window)
     {
         auto windowBounds = backendWindowHelper->GetWindowBounds(window);
-        int monitorIdx = GetMonitorIndexFromWindowPosition(backendWindowHelper, windowBounds.position);
         auto areas = MonitorsWorkAreasOrStandIn(backendWindowHelper->GetMonitorsWorkAreas(), mGeometry);
+        int monitorIdx = GetMonitorIndexFromWindowPosition(areas, windowBounds.position);
         auto r = areas[monitorIdx];
         return r;
     }
 
-    int WindowGeometryHelper::GetMonitorIndexFromWindowPosition(BackendApi::IBackendWindowHelper *backendWindowHelper, const ScreenPosition& windowPosition) const
+    int WindowGeometryHelper::GetMonitorIndexFromWindowPosition(const std::vector<ScreenBounds>& monitorsWorkAreas, const ScreenPosition& windowPosition) const
     {
-        auto monitorsWorkAreas = MonitorsWorkAreasOrStandIn(backendWindowHelper->GetMonitorsWorkAreas(), mGeometry);
         if (mGeometry.fullScreenMode != FullScreenMode::NoFullScreen)
         {
             if ((mGeometry.monitorIdx >= 0) && (mGeometry.monitorIdx < (int)monitorsWorkAreas.size()))
@@ -248,8 +249,12 @@ namespace HelloImGui
         auto currentMonitorWorkArea = GetCurrentMonitorWorkArea(backendWindowHelper, window);
 
 #ifdef _WIN32
-        currentMonitorWorkArea.position[1] += 35;  // Because windows are unmovable if their top edge if out of screen
-        currentMonitorWorkArea.size[1] -= 35;  // Because the windows start bar is huge and not handled by glfwGetMonitorWorkarea
+        // Not for the stand-in work area when there is no monitor: it is the window's own bounds
+        if (!backendWindowHelper->GetMonitorsWorkAreas().empty())
+        {
+            currentMonitorWorkArea.position[1] += 35;  // Because windows are unmovable if their top edge if out of screen
+            currentMonitorWorkArea.size[1] -= 35;  // Because the windows start bar is huge and not handled by glfwGetMonitorWorkarea
+        }
 #endif
 
         auto currentWindowBounds = backendWindowHelper->GetWindowBounds(window);

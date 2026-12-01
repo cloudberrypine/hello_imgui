@@ -51,7 +51,10 @@ namespace HelloImGui { namespace BackendApi
     {
         gRenderCallbackDuringResize_Glfw = renderCallbackDuringResize;
 
-        auto searchMonitorResult = SearchForMonitor(GetMonitorsWorkAreas(), appWindowParams);
+        // One snapshot of the monitors for the whole setup: a monitor may come or go meanwhile
+        auto foundMonitorsWorkAreas = GetMonitorsWorkAreas();
+        bool hasNoMonitor = foundMonitorsWorkAreas.empty();
+        auto searchMonitorResult = SearchForMonitor(foundMonitorsWorkAreas, appWindowParams);
         int realMonitorIdx = searchMonitorResult.monitorIdx;
         if (searchMonitorResult.newPosition.has_value())
             appWindowParams.windowGeometry.position = searchMonitorResult.newPosition.value();
@@ -64,7 +67,7 @@ namespace HelloImGui { namespace BackendApi
         auto &windowSize = appWindowParams.windowGeometry.size;
         ScreenPosition & windowPosition = appWindowParams.windowGeometry.position;
 
-        auto monitorsWorkAreas = MonitorsWorkAreasOrStandIn(GetMonitorsWorkAreas(), appWindowParams.windowGeometry);
+        auto monitorsWorkAreas = MonitorsWorkAreasOrStandIn(foundMonitorsWorkAreas, appWindowParams.windowGeometry);
 
         // Reduce size if too big compared to the monitor
         if (! appWindowParams.windowGeometry.sizeAuto)
@@ -77,7 +80,7 @@ namespace HelloImGui { namespace BackendApi
 
         if (fullScreenMode == FullScreenMode::FullMonitorWorkArea)
         {
-            auto monitorBounds = monitorsWorkAreas[appWindowParams.windowGeometry.monitorIdx];
+            auto monitorBounds = monitorsWorkAreas[realMonitorIdx];
             windowSize = monitorBounds.size;
             appWindowParams.windowGeometry.position = monitorBounds.position;
         }
@@ -173,7 +176,14 @@ namespace HelloImGui { namespace BackendApi
 
 
         WindowPositionMode positionMode = appWindowParams.windowGeometry.positionMode;
-        if ( (positionMode == WindowPositionMode::FromCoords) || (fullScreenMode == FullScreenMode::FullMonitorWorkArea))
+        if (hasNoMonitor && (monitor == nullptr))
+        {
+            // No monitor: the stand-in work area's origin, not wherever the OS would put it
+            auto workArea = monitorsWorkAreas[realMonitorIdx];
+            glfwSetWindowPos(window, workArea.position[0], workArea.position[1]);
+            glfwSetWindowSize(window, windowSize[0], windowSize[1]);
+        }
+        else if ( (positionMode == WindowPositionMode::FromCoords) || (fullScreenMode == FullScreenMode::FullMonitorWorkArea))
         {
             glfwSetWindowPos(window, windowPosition[0], windowPosition[1]);
             // We need to set the size again, in case we changed monitor

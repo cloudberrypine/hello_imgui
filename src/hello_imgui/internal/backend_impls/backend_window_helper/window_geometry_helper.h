@@ -29,7 +29,7 @@ namespace HelloImGui
         void TrySetWindowSize(BackendApi::IBackendWindowHelper *backendWindowHelper, BackendApi::WindowPointer window, ImVec2 userWidgetsSize, std::function<void()> fnBeforeChangingWindowBounds);
 
     private:
-        int GetMonitorIndexFromWindowPosition(BackendApi::IBackendWindowHelper *backendWindowHelper, const ScreenPosition& windowPosition) const;
+        int GetMonitorIndexFromWindowPosition(const std::vector<ScreenBounds>& monitorsWorkAreas, const ScreenPosition& windowPosition) const;
     };
 
     // With no monitor (a locked macOS session, a display that is off), window setup

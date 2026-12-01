@@ -47,14 +47,17 @@ namespace HelloImGui { namespace BackendApi
                 Internal::ImGui_ImplWin32_EnableDpiAwareness();
         #endif
 
-        auto searchMonitorResult = SearchForMonitor(GetMonitorsWorkAreas(), appWindowParams);
+        // One snapshot of the monitors for the whole setup: a monitor may come or go meanwhile
+        auto foundMonitorsWorkAreas = GetMonitorsWorkAreas();
+        bool hasNoMonitor = foundMonitorsWorkAreas.empty();
+        auto searchMonitorResult = SearchForMonitor(foundMonitorsWorkAreas, appWindowParams);
         int realMonitorIdx = searchMonitorResult.monitorIdx;
         if (searchMonitorResult.newPosition.has_value())
             appWindowParams.windowGeometry.position = searchMonitorResult.newPosition.value();
 
         int window_flags = 0;
 
-        auto monitorsWorksAreas = MonitorsWorkAreasOrStandIn(GetMonitorsWorkAreas(), appWindowParams.windowGeometry);
+        auto monitorsWorksAreas = MonitorsWorkAreasOrStandIn(foundMonitorsWorkAreas, appWindowParams.windowGeometry);
         assert((realMonitorIdx >= 0) && (realMonitorIdx < monitorsWorksAreas.size()));
 
         ScreenSize &windowSize = appWindowParams.windowGeometry.size;
@@ -71,6 +74,12 @@ namespace HelloImGui { namespace BackendApi
         }
 
         auto fullScreenMode = appWindowParams.windowGeometry.fullScreenMode;
+        if (hasNoMonitor && (fullScreenMode != FullScreenMode::NoFullScreen))
+        {
+            // No display to go full screen on: a window over the stand-in work area
+            windowSize = monitorsWorksAreas[realMonitorIdx].size;
+            fullScreenMode = FullScreenMode::NoFullScreen;
+        }
 
         int window_pos_sdl[2];
         ForDim2(dim)
@@ -86,10 +95,16 @@ namespace HelloImGui { namespace BackendApi
             ForDim2(dim)
                 window_pos_sdl[dim] = workArea.Center()[dim] - windowSize[dim] / 2;
         }
+        if (hasNoMonitor)
+        {
+            // No monitor: the stand-in work area's origin, not wherever the OS would put it
+            ForDim2(dim)
+                window_pos_sdl[dim] = monitorsWorksAreas[realMonitorIdx].position[dim];
+        }
 
         if (fullScreenMode == FullScreenMode::FullMonitorWorkArea)
         {
-            auto monitorBounds = monitorsWorksAreas[appWindowParams.windowGeometry.monitorIdx];
+            auto monitorBounds = monitorsWorksAreas[realMonitorIdx];
             windowSize = monitorBounds.size;
             appWindowParams.windowGeometry.position = monitorBounds.position;
             window_pos_sdl[0] = appWindowParams.windowGeometry.position[0];
